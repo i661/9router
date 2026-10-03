@@ -1,9 +1,13 @@
-import { getUsageStats, statsEmitter, getActiveRequests, getActiveProviders } from "@/lib/db/index.js";
+import { getUsageStats, statsEmitter, getActiveRequests, getActiveProviders, VALID_PERIODS } from "@/lib/db/index.js";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   const signal = request?.signal;
+  // Missing/invalid period falls back to "all" — no 400 here, EventSource would
+  // treat non-2xx as a connection error and retry-loop.
+  const rawPeriod = new URL(request.url).searchParams.get("period");
+  const period = VALID_PERIODS.has(rawPeriod) ? rawPeriod : "all";
   const encoder = new TextEncoder();
   const state = { closed: false, keepalive: null, onAbort: null, send: null, sendPending: null, sendActivity: null, cachedStats: null };
   const cleanup = () => {
@@ -56,7 +60,7 @@ export async function GET(request) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(quickStats)}\n\n`));
           }
           // Then do full recalc and update cache
-          const stats = await getUsageStats();
+          const stats = await getUsageStats(period);
           if (state.closed) return;
           state.cachedStats = stats;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));

@@ -382,23 +382,33 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       setFetching(true);
     }
 
+    // Guard: a slow response for a previously selected period must not land
+    // after the new period's data and freeze the now-live counters.
+    let cancelled = false;
+
     fetch(`/api/usage/stats?period=${period}`)
       .then((r) => r.ok ? r.json() : null)
       .then((data) => {
-        if (data) {
+        if (!cancelled && data) {
           setPeriodStats(data);
         }
       })
       .catch(() => {})
       .finally(() => {
-        setLoading(false);
-        setFetching(false);
+        if (!cancelled) {
+          setLoading(false);
+          setFetching(false);
+        }
       });
+
+    return () => { cancelled = true; };
   }, [period]);
 
-  // Keep live activity independent of slower period requests.
+  // Keep live activity and full period stats live over one stream. Each period
+  // gets its own EventSource; frames carry the complete getUsageStats payload
+  // for that period, so counters and breakdowns update without a REST refetch.
   useEffect(() => {
-    const es = new EventSource("/api/usage/stream");
+    const es = new EventSource(`/api/usage/stream?period=${period}`);
     const visibleUntil = new Map();
     let timer;
     let frameId = 0;
@@ -429,6 +439,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         lastErrorProvider = errorProvider;
         patch.errorProvider = errorProvider;
       }
+      // Quick frames reuse cached period objects by reference — only real full
+      // recalculations introduce new values, so unchanged stats keep identity.
+      setPeriodStats((prev) => {
+        if (!prev) return data;
+        const next = { ...prev };
+        let changed = false;
+        for (const [k, v] of Object.entries(data)) {
+          if (k === "pending" || k === "activeRequests" || k === "recentRequests" || k === "errorProvider") continue;
+          if (!Object.is(prev[k], v)) { next[k] = v; changed = true; }
+        }
+        return changed ? next : prev;
+      });
+
       if (Object.keys(patch).length === 0) return;
       setLiveStats((prev) => ({ ...(prev || {}), ...patch }));
     };
@@ -489,7 +512,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       if (frameId) cancelAnimationFrame(frameId);
       es.close();
     };
-  }, []);
+  }, [period]);
 
   const toggleSort = useCallback((tableType, field) => {
     const params = new URLSearchParams(searchParams.toString());

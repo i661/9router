@@ -61,7 +61,7 @@ export {
 export {
   statsEmitter, trackPendingRequest, getActiveRequests, getActiveProviders,
   saveRequestUsage, getUsageHistory, getUsageStats, getKeyUsage, getChartData,
-  appendRequestLog, getRecentLogs,
+  appendRequestLog, getRecentLogs, VALID_PERIODS,
 } from "./repos/usageRepo.js";
 
 // Request details
