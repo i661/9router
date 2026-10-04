@@ -7,7 +7,7 @@ import {
   isAnthropicCompatibleProvider,
   isOpenAICompatibleProvider,
 } from "@/shared/constants/providers";
-import { getProviderConnections, getCombos, getCustomModels, getModelAliases } from "@/lib/localDb";
+import { getProviderConnections, getCombos, getCustomModels, getModelAliases, getPricingForModel } from "@/lib/localDb";
 import { readProviderCatalogs } from "@/lib/db/repos/connectionsRepo.js";
 import { activeCatalogProviders, catalogModelsByProvider, selectCatalogAccount, supportsLiveCatalog } from "@/shared/utils/selectableModels";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
@@ -769,6 +769,22 @@ export async function buildModelsList(kindFilter, options = {}) {
           const thinkingLevels = getThinkingLevels(providerId, modelId, staticCaps);
           if (Array.isArray(thinkingLevels) && thinkingLevels.length > 0) model.thinking_levels = thinkingLevels;
         }
+        // Per-token USD rates in the OpenRouter /models `pricing` shape, so clients
+        // (Hermes et al.) can compute cost straight from this listing. Resolved via
+        // the same lookup usage tracking bills with, so both surfaces agree.
+        // ponytail: pricing is advisory — skipped on error and for combos/static fallback list.
+        try {
+          const pricing = await getPricingForModel(providerId, modelId);
+          if (pricing) {
+            const rate = (v) => (typeof v === "number" && v >= 0 ? v / 1_000_000 : undefined);
+            model.pricing = {
+              prompt: rate(pricing.input),
+              completion: rate(pricing.output),
+              cache_read: rate(pricing.cached),
+              cache_write: rate(pricing.cache_creation),
+            };
+          }
+        } catch {}
         models.push(model);
       }
 
