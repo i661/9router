@@ -17,7 +17,10 @@ const USAGE_METADATA = {
 
 const EXPECTED = {
   prompt_tokens: 1234,
-  completion_tokens: 56,
+  // reasoning ⊂ completion: capture folds Gemini's additive thoughtsTokenCount in
+  // so calculateCostFromTokens bills the reasoning slice instead of subtracting
+  // it out of visible output. Mirrors USAGE_EXTRACTORS.gemini.
+  completion_tokens: 146,
   cached_tokens: 78,
   reasoning_tokens: 90,
 };

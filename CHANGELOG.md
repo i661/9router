@@ -1,3 +1,22 @@
+# v0.5.124 (2026-11-28)
+
+Fork rebased onto upstream `v0.5.123` (103 upstream commits since `v0.5.112`). No upstream behaviour changed by this entry.
+
+## Features
+- **Usage dashboard**: stream period-aware full stats (`/api/usage/stream`) so counters update live instead of on the next poll, and make `VALID_PERIODS` the single source for the chart/stats/stream routes.
+- **Models API**: expose per-model USD pricing (`prompt`/`completion`/`cache_read`/`cache_write`) in the OpenRouter shape on `/v1/models`, resolved through the same `getPricingForModel` chain the cost math uses.
+- **Pricing**: add Xiaomi MiMo v2.6/v2.5 rates (pro, flash, pro-ultraspeed) and Kimi K3.1 Pro HighSpeed, with the K3.1 Pro base shared with upstream.
+
+## Fixes
+- **Pricing**: bill `reasoning_tokens` once, as a breakdown within `completion_tokens`. The old additive math double-charged the reasoning slice on OpenAI/DeepSeek/MiMo-shaped usage.
+- **Usage**: hold the "reasoning ⊂ completion" convention at the remaining Gemini capture sites so additive `thoughtsTokenCount` is billed once instead of being subtracted out of visible output or charged at the input rate.
+- **Streams**: run usage finalization on client teardown, so a cancelled stream still records the tokens the provider billed.
+- **Tray (macOS arm64)**: make the native overlay survive runtime reinstalls — declare `systray2` in the runtime `package.json` so npm prune stops removing it, and seed the `~/.cache/node-systray` copy cache that systray2 actually executes from.
+
+## Tooling
+- **Makefile**: add `deploy`/`stage`/`pack`/`backup`/`install`/`restart`/`health`/`rollback`/`prune-backups`/`tray-arm64` targets that build this checkout into the global install and restart the tray service.
+- **Tests**: align `antigravity-nonstream-usage-3260` with the folded (`completion_tokens: 146`) capture shape; the raw Gemini wire still reports candidates and thoughts separately.
+
 # v0.5.123 (2026-11-22)
 
 ## Features
