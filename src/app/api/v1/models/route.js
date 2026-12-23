@@ -770,16 +770,27 @@ export async function buildModelsList(kindFilter, options = {}) {
           if (Array.isArray(thinkingLevels) && thinkingLevels.length > 0) model.thinking_levels = thinkingLevels;
         }
         // Per-token USD rates in the OpenRouter /models `pricing` shape, so clients
-        // (Hermes et al.) can compute cost straight from this listing. Resolved via
-        // the same lookup usage tracking bills with, so both surfaces agree.
+        // (Hermes, codeaf, …) can compute cost straight from this listing. Resolved
+        // via the same lookup usage tracking bills with, so both surfaces agree.
+        // Prices are decimal STRINGS like OpenRouter's: a client that decodes the
+        // documented shape strictly fails the whole row on a JSON number and drops
+        // the model from its catalog (codeaf v0.9.0 did exactly that).
         // ponytail: pricing is advisory — skipped on error and for combos/static fallback list.
         try {
           const pricing = await getPricingForModel(providerId, modelId);
           if (pricing) {
-            const rate = (v) => (typeof v === "number" && v >= 0 ? v / 1_000_000 : undefined);
+            // Plain decimal text (never "5e-7"): OpenRouter's spelling, and every
+            // client that parses these with a fixed decimal parser reads it. A rate
+            // the table lacks reads "0" so the shape never loses keys mid-row.
+            const rate = (v) => (Number.isFinite(v) && v >= 0
+              ? (v / 1_000_000).toFixed(12).replace(/0+$/, "").replace(/\.$/, "")
+              : "0");
             model.pricing = {
               prompt: rate(pricing.input),
               completion: rate(pricing.output),
+              input_cache_read: rate(pricing.cached),
+              input_cache_write: rate(pricing.cache_creation),
+              // ponytail: pre-rename spellings, already shipped on master; drop once clients move.
               cache_read: rate(pricing.cached),
               cache_write: rate(pricing.cache_creation),
             };

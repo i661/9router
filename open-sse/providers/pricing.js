@@ -1,10 +1,17 @@
 // Pricing rates for AI models — all rates in $/1M tokens
 //
-// Fallback order (first match wins):
-//   1. PROVIDER_PRICING[provider][model]  — provider-specific override
-//   2. FREE_MODEL_NAMESPACES               — upstream bills these at $0
-//   3. MODEL_PRICING[model]               — canonical model price (provider-agnostic)
-//   4. PATTERN_PRICING                    — glob pattern match (e.g. "codex-*")
+// Resolved by src/lib/db/repos/pricingRepo.js:getPricingForModel(), whose real
+// order is:
+//   1. user override (SQLite `pricing` scope)  — what the dashboard edits
+//   2. PROVIDER_PRICING[provider][model]       — provider-specific override
+//   3. synced models.dev catalog               — refreshed daily, see
+//      open-sse/providers/catalogOverride.js. THIS WINS OVER 4 AND 5.
+//   4. FREE_MODEL_NAMESPACES / MODEL_PRICING / PATTERN_PRICING (below)
+//
+// So a vendor price change needs no commit: add a row here ONLY when the
+// provider id is absent from models.dev (e.g. `xiaomi-tokenplan`, `deeprelay`)
+// or when the rate must hold with no network ever having synced. A row for a
+// models.dev-covered id is dead weight that goes stale while the catalog moves.
 
 /**
  * Namespaces upstream meters at $0. A free model must never inherit a paid
